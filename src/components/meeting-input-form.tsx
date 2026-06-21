@@ -1,0 +1,181 @@
+"use client";
+
+import {
+  Brain,
+  FileText,
+  Loader2,
+  Sparkles,
+  Upload,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useCallback, useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { validateMeetingText } from "@/lib/file-parser";
+import type { AnalysisResult } from "@/lib/schemas/analysis-result";
+import { useAnalysisStore } from "@/store/analysis-store";
+
+const PLACEHOLDER = `Incolla qui appunti, trascrizione o punti chiave della riunione...
+
+Esempio:
+Marco: dobbiamo preparare la demo entro venerdì 27.
+Lucia: revisionerò il contratto la prossima settimana.
+Deciso: lancio beta il 15 luglio.`;
+
+export function MeetingInputForm() {
+  const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState("");
+  const [fileName, setFileName] = useState<string | null>(null);
+  const { isAnalyzing, setAnalyzing, setResult, setError } = useAnalysisStore();
+
+  const handleAnalyze = useCallback(async () => {
+    try {
+      const normalized = validateMeetingText(text);
+      setAnalyzing(true);
+      setError(null);
+
+      const response = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: normalized }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error ?? "Analisi fallita.");
+      }
+
+      setResult(data as AnalysisResult, normalized);
+      router.push("/result");
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Errore durante l'analisi."
+      );
+      setAnalyzing(false);
+    }
+  }, [text, setAnalyzing, setResult, setError, router]);
+
+  const handleFileChange = useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+
+      try {
+        setError(null);
+        const formData = new FormData();
+        formData.append("file", file);
+
+        const response = await fetch("/api/parse-file", {
+          method: "POST",
+          body: formData,
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error ?? "Errore lettura file.");
+        }
+
+        setText(data.text);
+        setFileName(file.name);
+      } catch (error) {
+        setError(
+          error instanceof Error ? error.message : "Errore lettura file."
+        );
+      } finally {
+        event.target.value = "";
+      }
+    },
+    [setError]
+  );
+
+  const error = useAnalysisStore((state) => state.error);
+
+  return (
+    <Card className="w-full max-w-3xl border-primary/10 shadow-lg">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-xl">
+          <Sparkles className="size-5 text-primary" />
+          Analizza la tua riunione
+        </CardTitle>
+        <CardDescription>
+          Incolla testo libero, una trascrizione audio o carica PDF, DOCX, TXT.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <Textarea
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            setFileName(null);
+          }}
+          placeholder={PLACEHOLDER}
+          rows={12}
+          disabled={isAnalyzing}
+          className="resize-y font-mono text-sm leading-relaxed"
+        />
+
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".txt,.md,.pdf,.docx,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isAnalyzing}
+          >
+            <Upload className="size-4" />
+            Carica file
+          </Button>
+
+          {fileName && (
+            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+              <FileText className="size-4" />
+              {fileName}
+            </span>
+          )}
+
+          <Button
+            type="button"
+            onClick={handleAnalyze}
+            disabled={isAnalyzing || text.trim().length < 20}
+            className="ml-auto"
+          >
+            {isAnalyzing ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                Analisi in corso…
+              </>
+            ) : (
+              <>
+                <Brain className="size-4" />
+                Analizza riunione
+              </>
+            )}
+          </Button>
+        </div>
+
+        {error && (
+          <p className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
