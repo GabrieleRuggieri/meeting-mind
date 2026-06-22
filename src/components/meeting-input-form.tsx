@@ -6,6 +6,7 @@ import {
   Loader2,
   Sparkles,
   Upload,
+  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
@@ -51,6 +52,11 @@ export function MeetingInputForm() {
 
       const data = await response.json();
 
+      if (response.status === 401) {
+        router.push("/login");
+        return;
+      }
+
       if (!response.ok) {
         throw new Error(data.error ?? "Analisi fallita.");
       }
@@ -64,6 +70,15 @@ export function MeetingInputForm() {
       setAnalyzing(false);
     }
   }, [text, setAnalyzing, setResult, setError, router]);
+
+  const handleClearFile = useCallback(() => {
+    setFileName(null);
+    setText("");
+    setError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  }, [setError]);
 
   const handleFileChange = useCallback(
     async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -82,6 +97,11 @@ export function MeetingInputForm() {
 
         const data = await response.json();
 
+        if (response.status === 401) {
+          router.push("/login");
+          return;
+        }
+
         if (!response.ok) {
           throw new Error(data.error ?? "Errore lettura file.");
         }
@@ -96,7 +116,7 @@ export function MeetingInputForm() {
         event.target.value = "";
       }
     },
-    [setError]
+    [setError, router]
   );
 
   const error = useAnalysisStore((state) => state.error);
@@ -110,6 +130,7 @@ export function MeetingInputForm() {
         </CardTitle>
         <CardDescription>
           Incolla testo libero, una trascrizione audio o carica PDF, DOCX, TXT.
+          Limite gratuito: 10 analisi al giorno.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -144,9 +165,18 @@ export function MeetingInputForm() {
           </Button>
 
           {fileName && (
-            <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <FileText className="size-4" />
-              {fileName}
+            <span className="inline-flex items-center gap-1.5 rounded-md border bg-muted/40 px-2.5 py-1 text-sm text-muted-foreground">
+              <FileText className="size-4 shrink-0" />
+              <span className="max-w-[200px] truncate">{fileName}</span>
+              <button
+                type="button"
+                onClick={handleClearFile}
+                disabled={isAnalyzing}
+                aria-label="Rimuovi file caricato"
+                className="rounded-sm p-0.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:pointer-events-none disabled:opacity-50"
+              >
+                <X className="size-3.5" />
+              </button>
             </span>
           )}
 
@@ -169,6 +199,13 @@ export function MeetingInputForm() {
             )}
           </Button>
         </div>
+
+        {isAnalyzing && (
+          <p className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Loader2 className="size-4 animate-spin text-primary" />
+            Sto analizzando il testo con l&apos;AI, attendi qualche secondo…
+          </p>
+        )}
 
         {error && (
           <p className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
