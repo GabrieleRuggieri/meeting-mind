@@ -1,6 +1,7 @@
-import { Brain, CheckCircle2, GitBranch, Kanban } from "lucide-react";
+import { CheckCircle2, GitBranch, Kanban } from "lucide-react";
 
-import { MeetingInputForm } from "@/components/meeting-input-form";
+import { AuthGate } from "@/components/auth-gate";
+import { SiteHeader } from "@/components/site-header";
 
 const features = [
   {
@@ -23,17 +24,7 @@ const features = [
 export default function HomePage() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-background via-background to-primary/5">
-      <header className="border-b bg-background/80 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-2">
-            <Brain className="size-7 text-primary" />
-            <span className="text-xl font-bold tracking-tight">MeetingMind</span>
-          </div>
-          <p className="hidden text-sm text-muted-foreground sm:block">
-            Trasforma le riunioni in azione — in secondi
-          </p>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
         <section className="mb-12 text-center">
@@ -48,7 +39,7 @@ export default function HomePage() {
         </section>
 
         <section className="mb-16 flex justify-center">
-          <MeetingInputForm />
+          <AuthGate />
         </section>
 
         <section className="grid gap-6 sm:grid-cols-3">
@@ -68,7 +59,7 @@ export default function HomePage() {
       </main>
 
       <footer className="border-t py-6 text-center text-sm text-muted-foreground">
-        MeetingMind · Powered by Groq + Vercel AI SDK
+        MeetingMind · Groq + Supabase + Vercel
       </footer>
     </div>
   );
