@@ -3,17 +3,24 @@ import { z } from "zod";
 export const PrioritySchema = z.enum(["alta", "media", "bassa"]);
 export const ActionStatusSchema = z.enum(["todo", "in_progress", "done"]);
 
-export type MindMapNode = {
-  label: string;
-  children?: MindMapNode[];
-};
+/** Foglia della mind map (senza figli) — evita riferimenti ricorsivi per Groq structured output */
+export const MindMapLeafSchema = z.object({
+  label: z.string().min(1),
+});
 
-export const MindMapNodeSchema: z.ZodType<MindMapNode> = z.lazy(() =>
-  z.object({
-    label: z.string().min(1),
-    children: z.array(MindMapNodeSchema).optional(),
-  })
-);
+/** Sotto-tema (può avere foglie) */
+export const MindMapSubTopicSchema = z.object({
+  label: z.string().min(1),
+  children: z.array(MindMapLeafSchema).max(8).optional(),
+});
+
+/** Tema principale sotto la root */
+export const MindMapNodeSchema = z.object({
+  label: z.string().min(1),
+  children: z.array(MindMapSubTopicSchema).max(8).optional(),
+});
+
+export type MindMapNode = z.infer<typeof MindMapNodeSchema>;
 
 export const ActionItemSchema = z.object({
   id: z.number().int().positive(),
@@ -21,7 +28,7 @@ export const ActionItemSchema = z.object({
   owner: z.string().nullable(),
   deadline: z.string().nullable(),
   priority: PrioritySchema,
-  status: ActionStatusSchema.default("todo"),
+  status: ActionStatusSchema,
 });
 
 export const AnalysisResultSchema = z.object({

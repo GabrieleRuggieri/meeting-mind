@@ -12,6 +12,5 @@ Regole:
 - Ogni action item deve avere status "todo" iniziale.
 - Gli id degli action items devono essere numeri interi sequenziali partendo da 1.
 - La mind map deve avere almeno 2 temi principali se il testo lo consente.
+- La mind map ha al massimo 2 livelli di profondità sotto la root (tema → sotto-tema).
 - Non inventare informazioni non presenti nel testo.`;
-
-export const GROQ_MODEL = "llama-3.3-70b-versatile";
