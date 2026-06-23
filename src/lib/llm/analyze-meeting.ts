@@ -12,6 +12,7 @@ import {
   providerLabel,
 } from "@/lib/llm/providers";
 import { logSecurityEvent } from "@/lib/security/logger";
+import { parseAnalysisResult } from "@/lib/llm/normalize-analysis-result";
 import {
   AnalysisResult,
   AnalysisResultSchema,
@@ -78,8 +79,11 @@ function extractJsonObject(text: string): unknown {
   }
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+function getOpenRouterRetrySeconds(error: unknown): number | null {
+  const apiError = getApiCallError(error);
+  const body =
+    typeof apiError?.responseBody === "string" ? apiError.responseBody : "";
+  return body ? parseOpenRouterRetrySeconds(body) : null;
 }
 
 function getApiCallError(error: unknown): APICallError | null {
@@ -243,9 +247,19 @@ async function analyzeWithJsonFallback(
   });
 
   const raw = extractJsonObject(responseText);
-  const parsed = AnalysisResultSchema.safeParse(raw);
+  const parsed = parseAnalysisResult(raw);
 
   if (!parsed.success) {
+    logSecurityEvent(
+      "analyze.validation_failed",
+      {
+        issues: parsed.error.issues.slice(0, 5).map((issue) => ({
+          path: issue.path.join("."),
+          message: issue.message,
+        })),
+      },
+      "warn"
+    );
     throw new AnalysisError(
       "Risposta AI non conforme allo schema richiesto.",
       "VALIDATION_ERROR"
@@ -255,6 +269,42 @@ async function analyzeWithJsonFallback(
   return parsed.data;
 }
 
+async function analyzeWithGroqModel(
+  model: LanguageModel,
+  text: string,
+  provider: AnalysisProvider,
+  openRouterModelId?: string
+): Promise<AnalysisResult> {
+  try {
+    return await analyzeWithStructuredOutput(model, text);
+  } catch (structuredError) {
+    if (isAuthOrNetworkBlock(structuredError)) {
+      throw toAnalysisError(structuredError, provider);
+    }
+
+    const apiError = getApiCallError(structuredError);
+    logSecurityEvent(
+      "analyze.structured_output_fallback",
+      {
+        provider,
+        model: openRouterModelId,
+        statusCode: apiError?.statusCode,
+        reason:
+          structuredError instanceof Error
+            ? structuredError.message
+            : "unknown",
+      },
+      "warn"
+    );
+
+    try {
+      return await analyzeWithJsonFallback(model, text);
+    } catch (fallbackError) {
+      throw toAnalysisError(fallbackError, provider);
+    }
+  }
+}
+
 async function analyzeWithModel(
   provider: AnalysisProvider,
   text: string,
@@ -262,57 +312,22 @@ async function analyzeWithModel(
 ): Promise<AnalysisResult> {
   const model = getAnalysisModel(provider, openRouterModelId);
 
-  const run = async () => {
+  // OpenRouter free: structured output fallisce spesso (400) — JSON diretto.
+  if (provider === "openrouter") {
     try {
-      return await analyzeWithStructuredOutput(model, text);
-    } catch (structuredError) {
-      if (isAuthOrNetworkBlock(structuredError)) {
-        throw toAnalysisError(structuredError, provider);
+      return await analyzeWithJsonFallback(model, text);
+    } catch (error) {
+      if (isOpenRouterUpstreamRateLimit(error)) {
+        throw error;
       }
-
-      const apiError = getApiCallError(structuredError);
-      logSecurityEvent(
-        "analyze.structured_output_fallback",
-        {
-          provider,
-          model: openRouterModelId,
-          statusCode: apiError?.statusCode,
-          reason:
-            structuredError instanceof Error
-              ? structuredError.message
-              : "unknown",
-        },
-        "warn"
-      );
-
-      try {
-        return await analyzeWithJsonFallback(model, text);
-      } catch (fallbackError) {
-        throw toAnalysisError(fallbackError, provider);
-      }
+      throw toAnalysisError(error, provider);
     }
-  };
+  }
 
   try {
-    return await run();
+    return await analyzeWithGroqModel(model, text, provider, openRouterModelId);
   } catch (error) {
-    if (provider !== "openrouter" || !isOpenRouterUpstreamRateLimit(error)) {
-      throw error;
-    }
-
-    const apiError = getApiCallError(error);
-    const body =
-      typeof apiError?.responseBody === "string" ? apiError.responseBody : "";
-    const waitSeconds = body ? parseOpenRouterRetrySeconds(body) ?? 30 : 30;
-
-    logSecurityEvent(
-      "analyze.openrouter_rate_limit_retry",
-      { model: openRouterModelId, waitSeconds },
-      "warn"
-    );
-
-    await sleep(waitSeconds * 1000);
-    return run();
+    throw toAnalysisError(error, provider);
   }
 }
 
@@ -325,26 +340,62 @@ async function analyzeWithProvider(
   }
 
   const modelIds = getOpenRouterModelIds();
-  let lastError: unknown;
+  let lastRateLimitError: unknown;
+  let lastValidationError: AnalysisError | null = null;
 
   for (const modelId of modelIds) {
     try {
       return await analyzeWithModel(provider, text, modelId);
     } catch (error) {
-      if (!isOpenRouterUpstreamRateLimit(error)) {
-        throw error;
+      if (isOpenRouterUpstreamRateLimit(error)) {
+        lastRateLimitError = error;
+        logSecurityEvent(
+          "analyze.openrouter_model_fallback",
+          {
+            from: modelId,
+            reason: "upstream_rate_limit",
+          },
+          "warn"
+        );
+        continue;
       }
 
-      lastError = error;
-      logSecurityEvent(
-        "analyze.openrouter_model_fallback",
-        { from: modelId },
-        "warn"
-      );
+      if (
+        error instanceof AnalysisError &&
+        error.code === "VALIDATION_ERROR"
+      ) {
+        lastValidationError = error;
+        logSecurityEvent(
+          "analyze.openrouter_model_fallback",
+          {
+            from: modelId,
+            reason: "validation_error",
+          },
+          "warn"
+        );
+        continue;
+      }
+
+      throw error;
     }
   }
 
-  throw toAnalysisError(lastError, provider);
+  if (lastValidationError) {
+    throw lastValidationError;
+  }
+
+  const retrySeconds = lastRateLimitError
+    ? getOpenRouterRetrySeconds(lastRateLimitError)
+    : null;
+
+  if (retrySeconds) {
+    throw new AnalysisError(
+      `Tutti i modelli free OpenRouter sono saturi. Riprova tra ~${retrySeconds} secondi.`,
+      "PROVIDER_ERROR"
+    );
+  }
+
+  throw toAnalysisError(lastRateLimitError, provider);
 }
 
 export async function analyzeMeeting(text: string): Promise<AnalysisResult> {

@@ -6,13 +6,17 @@ export type AnalysisProvider = "groq" | "openrouter";
 
 export const GROQ_MODEL = "llama-3.3-70b-versatile";
 
-/** Auto-routing sul miglior modello free disponibile (evita 429 su Llama 3.3 free) */
-export const OPENROUTER_MODEL_DEFAULT = "openrouter/free";
+/**
+ * Modelli free OpenRouter in ordine di velocità/affidabilità.
+ * openrouter/free è in coda: auto-routing imprevedibile e spesso saturo (429).
+ */
+export const OPENROUTER_MODEL_DEFAULT =
+  "nvidia/nemotron-3-nano-30b-a3b:free";
 
-/** Modelli free alternativi se il default è saturo */
 export const OPENROUTER_MODEL_FALLBACKS = [
-  "nvidia/nemotron-3-nano-30b-a3b:free",
+  "google/gemma-4-31b-it:free",
   "meta-llama/llama-3.3-70b-instruct:free",
+  "openrouter/free",
 ] as const;
 
 export function getOpenRouterModelIds(): string[] {
