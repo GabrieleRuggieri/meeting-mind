@@ -5,14 +5,19 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { PRIORITY_LABELS } from "@/lib/export";
 import type { ActionItem } from "@/lib/schemas/analysis-result";
 import { cn } from "@/lib/utils";
 import { ListChecks } from "lucide-react";
 
-interface ActionTableProps {
+interface ActionListProps {
   actions: ActionItem[];
 }
+
+const PRIORITY_LABELS: Record<ActionItem["priority"], string> = {
+  alta: "Alta",
+  media: "Media",
+  bassa: "Bassa",
+};
 
 const priorityVariant: Record<
   ActionItem["priority"],
@@ -23,7 +28,7 @@ const priorityVariant: Record<
   bassa: "outline",
 };
 
-export function ActionTable({ actions }: ActionTableProps) {
+export function ActionList({ actions }: ActionListProps) {
   return (
     <Card className="h-full">
       <CardHeader className="pb-3">

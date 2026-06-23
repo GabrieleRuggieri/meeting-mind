@@ -36,13 +36,15 @@ export function MeetingInputForm() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
-  const { isAnalyzing, setAnalyzing, setResult, setError } = useAnalysisStore();
+  const [isLoading, setIsLoading] = useState(false);
+  const { setResult, setError } = useAnalysisStore();
 
   const handleAnalyze = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+
     try {
       const normalized = validateMeetingText(text);
-      setAnalyzing(true);
-      setError(null);
 
       const response = await fetch("/api/analyze", {
         method: "POST",
@@ -67,9 +69,10 @@ export function MeetingInputForm() {
       setError(
         error instanceof Error ? error.message : "Errore durante l'analisi."
       );
-      setAnalyzing(false);
+    } finally {
+      setIsLoading(false);
     }
-  }, [text, setAnalyzing, setResult, setError, router]);
+  }, [text, setResult, setError, router]);
 
   const handleClearFile = useCallback(() => {
     setFileName(null);
@@ -142,7 +145,7 @@ export function MeetingInputForm() {
           }}
           placeholder={PLACEHOLDER}
           rows={12}
-          disabled={isAnalyzing}
+          disabled={isLoading}
           className="resize-y font-mono text-sm leading-relaxed"
         />
 
@@ -158,7 +161,7 @@ export function MeetingInputForm() {
             type="button"
             variant="outline"
             onClick={() => fileInputRef.current?.click()}
-            disabled={isAnalyzing}
+            disabled={isLoading}
           >
             <Upload className="size-4" />
             Carica file
@@ -171,7 +174,7 @@ export function MeetingInputForm() {
               <button
                 type="button"
                 onClick={handleClearFile}
-                disabled={isAnalyzing}
+                disabled={isLoading}
                 aria-label="Rimuovi file caricato"
                 className="rounded-sm p-0.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:pointer-events-none disabled:opacity-50"
               >
@@ -183,10 +186,10 @@ export function MeetingInputForm() {
           <Button
             type="button"
             onClick={handleAnalyze}
-            disabled={isAnalyzing || text.trim().length < 20}
+            disabled={isLoading || text.trim().length < 20}
             className="ml-auto"
           >
-            {isAnalyzing ? (
+            {isLoading ? (
               <>
                 <Loader2 className="size-4 animate-spin" />
                 Analisi in corso…
@@ -200,7 +203,7 @@ export function MeetingInputForm() {
           </Button>
         </div>
 
-        {isAnalyzing && (
+        {isLoading && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 className="size-4 animate-spin text-primary" />
             Sto analizzando il testo con l&apos;AI, attendi qualche secondo…

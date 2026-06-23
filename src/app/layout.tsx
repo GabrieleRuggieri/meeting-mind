@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "MeetingMind — Trasforma le riunioni in azione",
   description:
-    "Analizza note e trascrizioni di riunioni. Ottieni mind map, summary, action items e kanban in secondi.",
+    "Trasforma note e trascrizioni di riunioni in mind map, summary e action items — in secondi.",
 };
 
 export default function RootLayout({

@@ -1,10 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-import type {
-  ActionItem,
-  AnalysisResult,
-} from "@/lib/schemas/analysis-result";
+import type { AnalysisResult } from "@/lib/schemas/analysis-result";
 
 interface AnalysisState {
   result: AnalysisResult | null;
@@ -14,8 +11,6 @@ interface AnalysisState {
   setResult: (result: AnalysisResult, sourceText: string) => void;
   setAnalyzing: (isAnalyzing: boolean) => void;
   setError: (error: string | null) => void;
-  updateActionStatus: (id: number, status: ActionItem["status"]) => void;
-  updateAction: (id: number, updates: Partial<ActionItem>) => void;
   reset: () => void;
 }
 
@@ -37,32 +32,6 @@ export const useAnalysisStore = create<AnalysisState>()(
         })),
 
       setError: (error) => set({ error, isAnalyzing: false }),
-
-      updateActionStatus: (id, status) =>
-        set((state) => {
-          if (!state.result) return state;
-          return {
-            result: {
-              ...state.result,
-              actions: state.result.actions.map((action) =>
-                action.id === id ? { ...action, status } : action
-              ),
-            },
-          };
-        }),
-
-      updateAction: (id, updates) =>
-        set((state) => {
-          if (!state.result) return state;
-          return {
-            result: {
-              ...state.result,
-              actions: state.result.actions.map((action) =>
-                action.id === id ? { ...action, ...updates } : action
-              ),
-            },
-          };
-        }),
 
       reset: () =>
         set({

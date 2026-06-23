@@ -1,17 +1,5 @@
 "use client";
 
-import {
-  Background,
-  Controls,
-  Handle,
-  MiniMap,
-  Position,
-  ReactFlow,
-  type Node,
-  type Edge,
-} from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
-import { useMemo } from "react";
 import { GitBranch } from "lucide-react";
 
 import {
@@ -27,89 +15,27 @@ interface MindMapProps {
   topics: MindMapNode[];
 }
 
-interface TreeNodeData {
-  label: string;
-  isRoot?: boolean;
-}
-
-function TreeNode({ data }: { data: TreeNodeData }) {
+function TopicBlock({ topic }: { topic: MindMapNode }) {
   return (
-    <div
-      className={`rounded-lg border px-3 py-2 text-xs shadow-sm ${
-        data.isRoot
-          ? "border-primary bg-primary text-primary-foreground font-semibold"
-          : "border-border bg-card text-foreground"
-      }`}
-    >
-      {!data.isRoot && (
-        <Handle type="target" position={Position.Top} className="!bg-primary" />
+    <div className="rounded-lg border bg-card p-4">
+      <p className="text-sm font-semibold text-foreground">{topic.label}</p>
+      {topic.children && topic.children.length > 0 && (
+        <ul className="mt-2 space-y-1 border-l-2 border-primary/20 pl-3">
+          {topic.children.map((child, index) => (
+            <li
+              key={`${child.label}-${index}`}
+              className="text-sm text-muted-foreground"
+            >
+              {child.label}
+            </li>
+          ))}
+        </ul>
       )}
-      {data.label}
-      <Handle type="source" position={Position.Bottom} className="!bg-primary" />
     </div>
   );
 }
 
-const nodeTypes = { treeNode: TreeNode };
-
-function buildFlowElements(
-  root: string,
-  children: MindMapNode[]
-): { nodes: Node[]; edges: Edge[] } {
-  const nodes: Node[] = [];
-  const edges: Edge[] = [];
-  let nodeId = 0;
-
-  const rootId = `node-${nodeId++}`;
-  nodes.push({
-    id: rootId,
-    type: "treeNode",
-    data: { label: root, isRoot: true },
-    position: { x: 0, y: 0 },
-  });
-
-  const horizontalGap = 220;
-  const verticalGap = 90;
-
-  function addChildren(
-    parentId: string,
-    items: MindMapNode[],
-    depth: number,
-    startX: number
-  ): number {
-    const count = items.length;
-    let x = startX - ((count - 1) * horizontalGap) / 2;
-
-    for (const item of items) {
-      const id = `node-${nodeId++}`;
-      nodes.push({
-        id,
-        type: "treeNode",
-        data: { label: item.label },
-        position: { x, y: depth * verticalGap },
-      });
-      edges.push({ id: `edge-${parentId}-${id}`, source: parentId, target: id });
-      x += horizontalGap;
-
-      if (item.children?.length) {
-        addChildren(id, item.children, depth + 1, x - horizontalGap);
-      }
-    }
-
-    return count;
-  }
-
-  addChildren(rootId, children, 1, 0);
-
-  return { nodes, edges };
-}
-
 export function MindMap({ root, topics }: MindMapProps) {
-  const { nodes, edges } = useMemo(
-    () => buildFlowElements(root, topics),
-    [root, topics]
-  );
-
   return (
     <Card className="h-full">
       <CardHeader className="pb-3">
@@ -121,29 +47,16 @@ export function MindMap({ root, topics }: MindMapProps) {
       <CardContent>
         <div
           id="mindmap-export"
-          className="h-[420px] w-full overflow-hidden rounded-lg border bg-muted/20"
+          className="space-y-4 rounded-lg border bg-muted/20 p-5"
         >
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            fitView
-            fitViewOptions={{ padding: 0.3 }}
-            nodesDraggable
-            nodesConnectable={false}
-            elementsSelectable={false}
-            proOptions={{ hideAttribution: true }}
-          >
-            <Background gap={16} size={1} />
-            <Controls showInteractive={false} />
-            <MiniMap
-              nodeColor={(node) => {
-                const data = node.data as unknown as TreeNodeData;
-                return data.isRoot ? "#6366f1" : "#e2e8f0";
-              }}
-              maskColor="rgba(0,0,0,0.08)"
-            />
-          </ReactFlow>
+          <div className="rounded-lg border border-primary/30 bg-primary px-4 py-3 text-center text-sm font-semibold text-primary-foreground">
+            {root}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {topics.map((topic, index) => (
+              <TopicBlock key={`${topic.label}-${index}`} topic={topic} />
+            ))}
+          </div>
         </div>
       </CardContent>
     </Card>

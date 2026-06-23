@@ -9,10 +9,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
-import { ActionTable } from "@/components/action-table";
-import { KanbanBoard } from "@/components/kanban-board";
+import { ActionList } from "@/components/action-list";
 import { MindMap } from "@/components/mind-map";
 import { SummaryCard } from "@/components/summary-card";
 import { Button } from "@/components/ui/button";
@@ -27,7 +26,6 @@ export function ResultPageClient() {
   const router = useRouter();
   const result = useAnalysisStore((state) => state.result);
   const reset = useAnalysisStore((state) => state.reset);
-  const mindmapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!result) {
@@ -43,6 +41,14 @@ export function ResultPageClient() {
     const element = document.getElementById("mindmap-export");
     if (!element) return;
     await exportElementToPng(element, `meetingmind-mindmap-${Date.now()}.png`);
+  }
+
+  async function handleExportPdf() {
+    try {
+      await exportReportToPdf(result!);
+    } catch (error) {
+      console.error("pdf.export.error", error);
+    }
   }
 
   return (
@@ -66,6 +72,7 @@ export function ResultPageClient() {
 
         <div className="flex flex-wrap gap-2">
           <Button
+            type="button"
             variant="outline"
             size="sm"
             onClick={() => exportActionsToCsv(result.actions)}
@@ -73,19 +80,16 @@ export function ResultPageClient() {
             <Download className="size-4" />
             CSV
           </Button>
-          <Button variant="outline" size="sm" onClick={handleExportPng}>
+          <Button type="button" variant="outline" size="sm" onClick={handleExportPng}>
             <ImageDown className="size-4" />
             PNG Mind Map
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => exportReportToPdf(result)}
-          >
+          <Button type="button" variant="outline" size="sm" onClick={handleExportPdf}>
             <FileDown className="size-4" />
             PDF Report
           </Button>
           <Button
+            type="button"
             variant="ghost"
             size="sm"
             onClick={() => {
@@ -101,14 +105,10 @@ export function ResultPageClient() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <SummaryCard summary={result.summary} />
-        <ActionTable actions={result.actions} />
+        <ActionList actions={result.actions} />
       </div>
 
-      <div ref={mindmapRef}>
-        <MindMap root={result.mindmap.root} topics={result.mindmap.children} />
-      </div>
-
-      <KanbanBoard />
+      <MindMap root={result.mindmap.root} topics={result.mindmap.children} />
     </div>
   );
 }

@@ -34,7 +34,7 @@ export default function HomePage() {
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-lg text-muted-foreground">
             Incolla il testo di una riunione e ottieni mind map, summary, action
-            items e kanban pronti all&apos;uso.
+            items pronti all&apos;uso.
           </p>
         </section>
 
